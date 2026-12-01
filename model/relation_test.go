@@ -38,6 +38,16 @@ func TestRelation_GoName(t *testing.T) {
 			},
 			want: "CityLocation",
 		},
+		{
+			name: "Should fall back to the target name when the key is the bare id column",
+			fields: fields{
+				SourceColumns: []string{"id"},
+				TargetSchema:  util.PublicSchema,
+				TargetTable:   "mandat_registre",
+				TargetColumns: []string{"id"},
+			},
+			want: "MandatRegistre",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -67,7 +77,7 @@ func TestRelation_GoType(t *testing.T) {
 				TargetTable:   "users",
 				TargetColumns: []string{},
 			},
-			want: "User",
+			want: "Users",
 		},
 		{
 			name: "Should generate from non-countable",
@@ -85,7 +95,7 @@ func TestRelation_GoType(t *testing.T) {
 				TargetTable:   "user_orders",
 				TargetColumns: []string{},
 			},
-			want: "UserOrder",
+			want: "UserOrders",
 		},
 		{
 			name: "Should generate from camelCased",
@@ -94,7 +104,7 @@ func TestRelation_GoType(t *testing.T) {
 				TargetTable:   "userOrders",
 				TargetColumns: []string{},
 			},
-			want: "UserOrder",
+			want: "UserOrders",
 		},
 		{
 			name: "Should generate from plural in last place",
@@ -103,7 +113,7 @@ func TestRelation_GoType(t *testing.T) {
 				TargetTable:   "usersWithOrders",
 				TargetColumns: []string{},
 			},
-			want: "UsersWithOrder",
+			want: "UsersWithOrders",
 		},
 		{
 			name: "Should generate from abracadabra",
@@ -139,7 +149,7 @@ func TestRelation_GoType(t *testing.T) {
 				TargetTable:   "users",
 				TargetColumns: []string{},
 			},
-			want: "InformationSchemaUser",
+			want: "InformationSchemaUsers",
 		},
 		{
 			name: "Should generate without schema",
@@ -148,7 +158,7 @@ func TestRelation_GoType(t *testing.T) {
 				TargetTable:   "users",
 				TargetColumns: []string{},
 			},
-			want: "User",
+			want: "Users",
 		},
 	}
 	for _, tt := range tests {

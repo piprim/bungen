@@ -3,6 +3,8 @@ package model
 import (
 	"fmt"
 	"html/template"
+	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/LdDl/bungen/model"
@@ -25,14 +27,21 @@ type TemplatePackage struct {
 // NewTemplatePackage creates a package for template
 func NewTemplatePackage(entities []model.Entity, options Options) TemplatePackage {
 	imports := util.NewSet()
+	imports.Add("github.com/uptrace/bun")
+	if options.GenORM {
+		imports.Add("context")
+	}
 
+	// Imports come from the template columns, whose types are final: a -j
+	// override may have replaced json.RawMessage and its encoding/json import.
 	models := make([]TemplateEntity, len(entities))
 	for i, entity := range entities {
-		for _, imp := range entity.Imports {
-			imports.Add(imp)
-		}
-
 		models[i] = NewTemplateEntity(entity, options)
+		for _, column := range models[i].Columns {
+			for _, imp := range column.Imports {
+				imports.Add(imp)
+			}
+		}
 	}
 
 	return TemplatePackage{
@@ -88,7 +97,7 @@ func NewTemplateEntity(entity model.Entity, options Options) TemplateEntity {
 
 	tagName := tagName(options)
 	tags := util.NewAnnotation()
-	tags.AddTag(tagName, entity.PGFullName)
+	tags.AddTag(tagName, "table:"+entity.PGFullName)
 
 	if !options.NoAlias {
 		tags.AddTag(tagName, fmt.Sprintf("alias:%s", util.DefaultAlias))
@@ -113,6 +122,9 @@ func NewTemplateEntity(entity model.Entity, options Options) TemplateEntity {
 	}
 }
 
+// usesJSONPkg matches an override type that still needs encoding/json, like json.RawMessage.
+var usesJSONPkg = regexp.MustCompile(`\bjson\.`)
+
 // TemplateColumn stores column info
 type TemplateColumn struct {
 	model.Column
@@ -130,6 +142,16 @@ func NewTemplateColumn(entity model.Entity, column model.Column, options Options
 	if column.PGType == model.TypePGJSON || column.PGType == model.TypePGJSONB {
 		if typ, ok := jsonType(options.JSONTypes, entity.PGSchema, entity.PGName, column.PGName); ok {
 			column.Type = typ
+			if options.Presence {
+				if !usesJSONPkg.MatchString(typ) {
+					column.Imports = slices.DeleteFunc(slices.Clone(column.Imports), func(imp string) bool {
+						return imp == "encoding/json"
+					})
+				}
+				if column.Nullable {
+					column.Type = fmt.Sprintf("presence.Of[%s]", typ)
+				}
+			}
 		}
 	}
 
@@ -153,14 +175,28 @@ func NewTemplateColumn(entity model.Entity, column model.Column, options Options
 		tags.AddTag(tagName, "type:uuid")
 	}
 
-	// nullable tag
+	// nullable tag: bun inserts zero values as is, so NOT NULL columns only need notnull
 	if !column.Nullable && !column.IsPK {
-		tags.AddTag(tagName, "nullzero")
+		tags.AddTag(tagName, "notnull")
+	}
+
+	// default tag: autoincrement makes bun send DEFAULT for a zero value, which
+	// serial and identity columns both need; identity additionally documents
+	// the column as GENERATED AS IDENTITY. Any other default is passed through
+	// when the struct tag can carry it.
+	switch {
+	case column.IsIdentity:
+		tags.AddTag(tagName, "autoincrement")
+		tags.AddTag(tagName, "identity")
+	case strings.HasPrefix(column.Default, "nextval("):
+		tags.AddTag(tagName, "autoincrement")
+	case column.Default != "" && tagSafeDefault(column.Default):
+		tags.AddTag(tagName, "default:"+column.Default)
 	}
 
 	// soft_delete tag
 	if options.SoftDelete == column.PGName && column.Nullable && column.GoType == model.TypeTime && !column.IsArray {
-		tags.AddTag("bun", ",soft_delete")
+		tags.AddTag(tagName, "soft_delete")
 	}
 
 	// ignore tag
@@ -194,8 +230,8 @@ type TemplateRelation struct {
 func NewTemplateRelation(relation model.Relation, options Options) TemplateRelation {
 	comment := ""
 	tagName := tagName(options)
-	tags := util.NewAnnotation().AddTag("bun", "join:"+strings.Join(relation.FKFields, ","))
-	tags.AddTag("bun", "rel:belongs-to")
+	tags := util.NewAnnotation().AddTag(tagName, "join:"+strings.Join(relation.FKFields, ","))
+	tags.AddTag(tagName, "rel:belongs-to")
 
 	if len(relation.FKFields) > 1 {
 		comment = "// unsupported"
@@ -220,8 +256,8 @@ func NewTemplateRelation(relation model.Relation, options Options) TemplateRelat
 func NewTemplateRelationWithJoin(relation model.Relation, relFK, relPK string, options Options) TemplateRelation {
 	comment := ""
 	tagName := tagName(options)
-	tags := util.NewAnnotation().AddTag("bun", fmt.Sprintf("join:%s=%s", relFK, relPK))
-	tags.AddTag("bun", "rel:belongs-to")
+	tags := util.NewAnnotation().AddTag(tagName, fmt.Sprintf("join:%s=%s", relFK, relPK))
+	tags.AddTag(tagName, "rel:belongs-to")
 
 	if len(relation.FKFields) > 1 {
 		comment = "// unsupported"
@@ -269,6 +305,35 @@ func jsonType(mp map[string]string, schema, table, field string) (string, bool) 
 	return "", false
 }
 
+// defaultTagName is the struct tag key bun reads
+const defaultTagName = "bun"
+
 func tagName(options Options) string {
-	return "bun"
+	if options.TagName != "" {
+		return options.TagName
+	}
+
+	return defaultTagName
+}
+
+// tagSafeDefault reports whether a DEFAULT expression survives a struct tag:
+// a double quote ends the tag literal and a comma outside parentheses ends
+// the bun option
+func tagSafeDefault(def string) bool {
+	depth := 0
+	for _, r := range def {
+		switch r {
+		case '"':
+			return false
+		case '(':
+			depth++
+		case ')':
+			depth--
+		case ',':
+			if depth == 0 {
+				return false
+			}
+		}
+	}
+	return true
 }

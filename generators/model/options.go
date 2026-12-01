@@ -21,8 +21,8 @@ type Options struct {
 	// Soft delete column
 	SoftDelete string
 
-	// use sql.Null... instead of pointers
-	UseSQLNulls bool
+	// Presence maps nullable columns to presence.Of[T] and json columns to json.RawMessage
+	Presence bool
 
 	// Do not generate alias tag
 	NoAlias bool
@@ -35,6 +35,12 @@ type Options struct {
 
 	// Add json tag to models
 	AddJSONTag bool
+
+	// Template is the path of a template file used instead of the built-in one
+	Template string
+
+	// TagName is the struct tag key of the generated tags, "bun" when empty
+	TagName string
 }
 
 // Def fills default values of an options

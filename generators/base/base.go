@@ -189,8 +189,8 @@ func ReadFlags(command *cobra.Command) (conn, output, pkg string, tables []strin
 }
 
 // Generate runs whole generation process
-func (g Generator) Generate(tables []string, followFKs, useSQLNulls bool, output, tmpl string, packer Packer, customTypes model.CustomTypeMapping) error {
-	entities, err := g.Read(tables, followFKs, useSQLNulls, customTypes)
+func (g Generator) Generate(tables []string, followFKs, presence bool, output, tmpl string, packer Packer, customTypes model.CustomTypeMapping) error {
+	entities, err := g.Read(tables, followFKs, presence, customTypes)
 	if err != nil {
 		return fmt.Errorf("read database error: %w", err)
 	}
@@ -224,6 +224,21 @@ func (g Generator) GenerateFromEntities(entities []model.Entity, output, tmpl st
 	log.Printf("successfully generated %d models", len(entities))
 
 	return nil
+}
+
+// ReadTemplate returns the content of the template file at path,
+// or def when path is empty
+func ReadTemplate(path, def string) (string, error) {
+	if path == "" {
+		return def, nil
+	}
+
+	content, err := os.ReadFile(path)
+	if err != nil {
+		return "", fmt.Errorf("reading template error: %w", err)
+	}
+
+	return string(content), nil
 }
 
 // CreateCommand creates cobra command

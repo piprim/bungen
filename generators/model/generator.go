@@ -14,6 +14,9 @@ const (
 	softDelete = "soft-delete"
 	json       = "json"
 	jsonTag    = "json-tag"
+	tmplFile   = "template"
+	tagKey     = "tag"
+	presence   = "presence"
 )
 
 // CreateCommand creates generator command
@@ -56,6 +59,9 @@ func (g *Basic) AddFlags(command *cobra.Command) {
 
 	flags.StringToStringP(json, "j", map[string]string{"*": "map[string]interface{}"}, "type for json columns\nuse format: table.column=type, separate by comma\nuse asterisk as wildcard in table name")
 	flags.Bool(jsonTag, false, "add json tag to annotations")
+	flags.String(tmplFile, "", "template file to use instead of the built-in one")
+	flags.String(tagKey, defaultTagName, "struct tag key of the generated tags")
+	flags.Bool(presence, false, "nullable columns as presence.Of[T] (github.com/pivaldi/presence/v2) and json columns as json.RawMessage")
 }
 
 // ReadFlags read flags from command
@@ -93,6 +99,24 @@ func (g *Basic) ReadFlags(command *cobra.Command) error {
 		return err
 	}
 
+	if g.options.Template, err = flags.GetString(tmplFile); err != nil {
+		return err
+	}
+
+	if g.options.TagName, err = flags.GetString(tagKey); err != nil {
+		return err
+	}
+
+	if g.options.Presence, err = flags.GetBool(presence); err != nil {
+		return err
+	}
+
+	// The built-in `-j '*=map[string]interface{}'` is the pointer-era default;
+	// with presence the default json type is json.RawMessage.
+	if g.options.Presence && !flags.Changed(json) {
+		g.options.JSONTypes = nil
+	}
+
 	// setting defaults
 	g.options.Def()
 
@@ -101,13 +125,18 @@ func (g *Basic) ReadFlags(command *cobra.Command) error {
 
 // Generate runs whole generation process
 func (g *Basic) Generate() error {
+	tmpl, err := base.ReadTemplate(g.options.Template, Template)
+	if err != nil {
+		return err
+	}
+
 	return base.NewGenerator(g.options.URL).
 		Generate(
 			g.options.Tables,
 			g.options.FollowFKs,
-			g.options.UseSQLNulls,
+			g.options.Presence,
 			g.options.Output,
-			Template,
+			tmpl,
 			g.Packer(),
 			g.options.CustomTypes,
 		)
