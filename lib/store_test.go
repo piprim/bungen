@@ -18,7 +18,6 @@ func prepareStore() (*store, error) {
 }
 
 func Test_format(t *testing.T) {
-
 	tests := []struct {
 		name    string
 		pattern string

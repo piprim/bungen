@@ -20,7 +20,6 @@ type TemplatePackage struct {
 
 // NewTemplatePackage creates a package for template
 func NewTemplatePackage(entities []model.Entity, options Options) TemplatePackage {
-
 	imports := util.NewSet()
 
 	var models []TemplateEntity

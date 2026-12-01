@@ -1,11 +1,12 @@
 package named
 
 import (
-	"github.com/LdDl/bungen/internal/testdb"
 	"io/ioutil"
 	"path"
 	"runtime"
 	"testing"
+
+	"github.com/LdDl/bungen/internal/testdb"
 )
 
 func TestGenerator_Generate(t *testing.T) {

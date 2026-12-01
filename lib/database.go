@@ -23,7 +23,6 @@ func newQueryLogger(logger log.Logger) queryLogger {
 
 // BeforeQuery stores start time in custom data array
 func (ql queryLogger) BeforeQuery(ctx context.Context, event *bun.QueryEvent) context.Context {
-
 	event.Stash = make(map[interface{}]interface{})
 	event.Stash["startedAt"] = time.Now()
 
